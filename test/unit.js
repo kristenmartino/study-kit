@@ -198,6 +198,15 @@ function oldStore(db, uid, delay) {
       'bare string'
     ], said);
     ok(v.length === 2 && /^Monthly/.test(v[0]) && /^Curly/.test(v[1]), 'role-play: verified quotes keep only the counterpart’s own words (' + v.join(' | ') + ')');
+    // learnerSaidFirst (v0.2.4): the scorer flags facts the learner stated first; the page drops them
+    const sf = RP.scorePrompt(x, turns, { scoring: ['verifiedQuotes', 'learnerSaidFirst'] });
+    ok(sf.indexOf('"learnerSaidFirst": true|false') !== -1 && sf.indexOf('Set learnerSaidFirst to true when the Product Owner stated or proposed the fact') !== -1, 'score prompt: learnerSaidFirst adds the field and the rule');
+    ok(RP.scorePrompt(x, turns, { scoring: ['learnerSaidFirst'] }).indexOf('learnerSaidFirst') === -1, 'score prompt: learnerSaidFirst does nothing without verifiedQuotes');
+    ok(RP.scorePrompt(x, turns, { scoring: ['verifiedQuotes'] }) === sq.replace(' (true only if the transcript ends at or near the strong resolution)', ''), 'score prompt: verifiedQuotes alone is unchanged from v0.2.3');
+    const firstList = [{ fact: 'Monthly', quote: 'only need the data once a month', learnerSaidFirst: false }, { fact: 'Echoed', quote: 'only need the data once a month', learnerSaidFirst: true }];
+    const f1 = RP.readScore({ points: [], overall: 3, uncovered: firstList }, said, { scoring: ['verifiedQuotes', 'learnerSaidFirst'] }).uncovered;
+    const f0 = RP.readScore({ points: [], overall: 3, uncovered: firstList }, said, { scoring: ['verifiedQuotes'] }).uncovered;
+    ok(f1.length === 1 && /^Monthly/.test(f1[0]) && f0.length === 2, 'score: learnerSaidFirst drops facts flagged as said first by the learner, and only when on');
     const raw = { points: [{ point: 'a', score: 4 }, { point: 'b', score: 4 }, { point: 'c', score: 3 }, { point: 'd', score: 4 }], overall: 3, reached: true, uncovered: ['x'], tip: 't' };
     const r1 = RP.readScore(raw, said, {});
     ok(r1.overall === 3 && r1.reached && r1.uncovered.join() === 'x', 'score: default keeps Claude’s overall and reached');

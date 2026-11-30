@@ -1,11 +1,11 @@
-/* study-kit 0.2.3 (kristenmartino/study-kit). Built by tools/bundle.js; do not edit. */
+/* study-kit 0.2.4 (kristenmartino/study-kit). Built by tools/bundle.js; do not edit. */
 (function (root) {
 "use strict";
 const M = {}, C = {};
 function req(n) { n = n.replace(/^\.\//, ""); if (!(n in C)) { const m = { exports: {} }; M[n](m, m.exports); C[n] = m.exports; } return C[n]; }
 M["version.js"] = function (module, exports) {
 'use strict';
-module.exports = '0.2.3';
+module.exports = '0.2.4';
 
 };
 M["save.js"] = function (module, exports) {
@@ -126,7 +126,10 @@ const RULES = {
 //                           and the scorer is told reached means the transcript ends at or near the strong resolution
 //   verifiedQuotes          the scorer must quote the counterpart's own words for each uncovered fact; the page keeps
 //                           a fact only if that quote (8+ characters after normalizing) appears in the counterpart's replies
-const SCORING = ['outcomeAgreesWithScore', 'verifiedQuotes'];
+//   learnerSaidFirst        with verifiedQuotes: the scorer marks each uncovered fact "learnerSaidFirst": true when the
+//                           learner stated or proposed it before the counterpart said it (the counterpart only agreed);
+//                           the page drops those, since the counterpart did not reveal them (v0.2.4)
+const SCORING = ['outcomeAgreesWithScore', 'verifiedQuotes', 'learnerSaidFirst'];
 
 const DEFAULTS = { learner: 'Product Owner', rules: [], scoring: [], plainText: true, overall: 'claude' };
 
@@ -164,19 +167,22 @@ function cleanReply(t) {
 function scorePrompt(x, turns, cfg) {
   const c = Object.assign({}, DEFAULTS, cfg), L = c.learner;
   const agree = c.scoring.indexOf('outcomeAgreesWithScore') !== -1, quotes = c.scoring.indexOf('verifiedQuotes') !== -1;
+  const first = quotes && c.scoring.indexOf('learnerSaidFirst') !== -1;
   return 'Score a ' + L + '\'s role-play. Counterpart: ' + x.role + '. Private facts the ' + L + ' could uncover: ' + x.hidden.join(' | ') + '. Counterpart\'s walk-away: ' + x.walkaway + '. A strong resolution: ' + x.goodOutcome +
     '\nRubric:\n' + x.rubric.map((p, i) => (i + 1) + '. ' + p).join('\n') + '\n\nTranscript:\n' + transcript(turns, cap(L), 'Counterpart') +
     '\n\nReturn JSON only: {"points": [{"point": "<rubric point, short>", "score": 1-4, "comment": "<one sentence citing what the ' + L + ' said>"}], "overall": 1-4, "reached": true|false' +
     (agree ? ' (true only if the transcript ends at or near the strong resolution)' : '') +
-    ', "uncovered": ' + (quotes ? '[{"fact": "<private fact, short>", "quote": "<the counterpart\'s own words stating it, copied exactly from the transcript>"}]' : '["<private facts the ' + L + ' actually drew out>"]') +
+    ', "uncovered": ' + (quotes ? '[{"fact": "<private fact, short>", "quote": "<the counterpart\'s own words stating it, copied exactly from the transcript>"' + (first ? ', "learnerSaidFirst": true|false' : '') + '}]' : '["<private facts the ' + L + ' actually drew out>"]') +
     ', "tip": "<one sentence>"}. Scale: 1 Strong No Hire, 2 No Hire, 3 Hire, 4 Strong Hire.' +
     (quotes ? ' List a private fact in uncovered only if the counterpart stated it in the transcript; leave out facts the ' + L + ' said first, facts the counterpart refused, and hints.' : '') +
+    (first ? ' Set learnerSaidFirst to true when the ' + L + ' stated or proposed the fact before the counterpart said it, so the counterpart only agreed; a question that names a topic without stating the fact does not count.' : '') +
     ' Judge only the transcript.';
 }
 
 const norm = t => String(t || '').toLowerCase().replace(/[‘’]/g, '\'').replace(/[“”]/g, '"').replace(/[^a-z0-9$']+/g, ' ').trim();
 // Keeps an uncovered fact only if its quote is in the counterpart's own replies. Critical Path's rpVerified.
-function verifyUncovered(list, turns) {
+function verifyUncovered(list, turns, dropLearnerFirst) {
+  if (dropLearnerFirst) list = (Array.isArray(list) ? list : []).filter(u => !(u && typeof u === 'object' && u.learnerSaidFirst === true));
   const said = norm(turns.filter(t => t.role === 'them').map(t => t.text).join(' '));
   return (Array.isArray(list) ? list : []).filter(u => u && typeof u === 'object' && typeof u.fact === 'string' && norm(u.quote).length >= 8 && said.includes(norm(u.quote)))
     .map(u => u.fact + ' (“' + String(u.quote).trim() + '”)');
@@ -194,7 +200,7 @@ function readScore(v, turns, cfg) {
   return {
     points, overall,
     reached: !!v.reached && (!agree || overall >= 3),
-    uncovered: quotes ? verifyUncovered(v.uncovered, turns) : (Array.isArray(v.uncovered) ? v.uncovered : []).map(u => typeof u === 'string' ? u : String((u && u.fact) || '')).filter(Boolean),
+    uncovered: quotes ? verifyUncovered(v.uncovered, turns, c.scoring.indexOf('learnerSaidFirst') !== -1) : (Array.isArray(v.uncovered) ? v.uncovered : []).map(u => typeof u === 'string' ? u : String((u && u.fact) || '')).filter(Boolean),
     tip: String(v.tip || '')
   };
 }
