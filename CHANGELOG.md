@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.4 (Nov 29, 2026): facts the learner said first
+
+Live role-play runs in Blast Radius (Nov 28 to 29, Measured) showed the scorer listing private facts as uncovered when the learner had named or proposed them first and the counterpart only agreed; the quote check passed because the counterpart's agreement repeated the words. New scorer option `learnerSaidFirst` (off unless an app turns it on, and only with `verifiedQuotes`): the scorer marks each uncovered fact with `"learnerSaidFirst": true|false`, is told that a question naming a topic does not count as saying the fact, and `readScore` drops facts marked true. With the option off, prompts and results are unchanged from v0.2.3 (checked in `test/unit.js`). Untested: whether Claude marks the field reliably; settled by live reruns in an app that turns it on.
+
 ## v0.2.3 (Nov 24, 2026): confirm dialog that works in the artifact frame
 
 `examples/host.js` confirmed with `window.confirm`. The claude.ai artifact frame refuses native dialogs and the call returns false at once, so every confirmed action did nothing there: Craft's "Clear feedback history" in any host copied from the example, and in Throughput the mock's Submit and Abandon (Measured on Throughput's live page, Nov 24). The example host now shows an in-page `alertdialog` (focus starts on Cancel; Escape, Cancel or a click outside cancels; Tab stays inside), styled by new `.cfm` rules in `css/shell.css`. `test/page.js` used to accept native dialogs, which hid this; it now fails on any native dialog and checks the in-page one at every width and theme (179 passed; with the v0.2.2 host the new check fails). No engine change: the engines already call `host.confirm`.
